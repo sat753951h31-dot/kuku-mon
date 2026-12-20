@@ -113,7 +113,7 @@ button { font-family: inherit; border: none; cursor: pointer; }
   text-align: center; color: #123; line-height: 1.35;
 }
 .shapeSvg { width: 100%; max-width: 260px; height: auto; }
-.shapeSvg text { font-size: 17px; font-weight: 900; fill: #234; }
+.shapeSvg text { font-size: 18px; font-weight: 900; fill: #234; }
 .pop { animation: pop .25s ease-out; }
 @keyframes pop { 0% { transform: scale(.7); opacity: 0; } 80% { transform: scale(1.05); } 100% { transform: scale(1); } }
 .correctBubble { background: #d4f8d4; }
@@ -152,11 +152,31 @@ button { font-family: inherit; border: none; cursor: pointer; }
 }
 .choiceBtn:active { transform: translateY(3px); }
 
+/* 4択問題（図形など）: モンスターと問題を上下2段にして、図を大きく出す。
+   iPhone縦でも4択ボタンまで画面に収まるよう、モンスターと図の高さを抑える */
+#gameUI.choiceLayout { justify-content: center; }
+#gameUI.choiceLayout #monsterWithBubble { flex-direction: column; gap: 6px; margin-top: 4px; }
+#gameUI.choiceLayout #monsterWrap { width: 27%; max-width: 116px; }
+#gameUI.choiceLayout #monsterName { font-size: 14px; }
+#gameUI.choiceLayout #speechBubble { width: 100%; padding: 10px 12px; font-size: clamp(22px, 5.5vw, 30px); }
+#gameUI.choiceLayout .shapeSvg { max-width: 340px; max-height: 25dvh; }
+#gameUI.choiceLayout #score { font-size: 13px; margin-top: 2px; }
+/* 正解バッジが出ても4択の位置がずれないよう高さを予約する */
+#gameUI.choiceLayout #result { min-height: 46px; font-size: 23px; }
+#gameUI.choiceLayout .choiceBtn { padding: 13px 6px; }
+/* 答え表示は重ねて出す（下の4択を押し出して画面外に出さないため） */
+#gameUI.choiceLayout #answerReveal {
+  position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+  z-index: 5; margin-top: 0; white-space: nowrap;
+}
+
 /* iPad・横向き: 左にモンスター、右に入力部 */
 @media (min-width: 760px) and (orientation: landscape) {
   #gameUI { flex-direction: row; max-width: 1100px; gap: 28px; align-items: center; }
   #battleSide, #inputSide { flex: 1; }
   #monsterWrap { max-width: 360px; }
+  #gameUI.choiceLayout #monsterWrap { width: 46%; max-width: 190px; }
+  #gameUI.choiceLayout .shapeSvg { max-height: 34dvh; }
   .startInner { max-width: 760px; }
   .category-grid { grid-template-columns: repeat(3, 1fr); }
 }

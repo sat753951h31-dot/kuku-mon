@@ -34,7 +34,7 @@ export const CATEGORIES = [
     levels: ["小数の たし算・ひき算", "同じ分母の 分数", "ちがう分母の 分数",
              "分数・小数のかけ算", "分数のわり算・割合"] },
   { id: "geometry", label: "ずけい", icon: "📐",
-    levels: ["形の名前", "角度", "長方形の面積・まわり",
+    levels: ["形の名前", "角度の計算", "長方形の面積・まわり",
              "三角形・平行四辺形の面積", "円・複合図形の面積"] },
   { id: "clock", label: "とけい・たんい", icon: "🕐",
     levels: ["時計を読む（ちょうど・半）", "時計を読む（5分きざみ）", "○分後と長さの単位",
@@ -249,26 +249,134 @@ function fracDecQuestion(lv) {
 }
 
 // ================= ずけい =================
+// 図形SVGは viewBox 220x150 に統一し、ラベル（○cmなど）が
+// 図の外側にあっても切れないよう、周りに余白を取って描く
+function shapeSvgWrap(inner) {
+  return `<svg viewBox="0 0 220 150" class="shapeSvg">${inner}</svg>`;
+}
 function rectSvg(w, h) {
-  return `<svg viewBox="0 0 180 120" class="shapeSvg"><rect x="30" y="25" width="120" height="75" rx="4" fill="#ffe3e3" stroke="#ff6b6b" stroke-width="5"/><text x="90" y="16" text-anchor="middle">${w}cm</text><text x="14" y="66" text-anchor="middle">${h}cm</text></svg>`;
+  return shapeSvgWrap(`<rect x="54" y="35" width="124" height="80" rx="4" fill="#ffe3e3" stroke="#ff6b6b" stroke-width="5"/><text x="116" y="24" text-anchor="middle">${w}cm</text><text x="24" y="82" text-anchor="middle">${h}cm</text>`);
 }
 function triSvg(base, height) {
-  return `<svg viewBox="0 0 180 120" class="shapeSvg"><polygon points="30,100 150,100 90,25" fill="#e3f2ff" stroke="#4dabf7" stroke-width="4"/><line x1="90" y1="25" x2="90" y2="100" stroke="#4dabf7" stroke-dasharray="4"/><text x="90" y="115" text-anchor="middle">${base}cm</text><text x="104" y="66">${height}cm</text></svg>`;
+  return shapeSvgWrap(`<polygon points="40,115 182,115 111,35" fill="#e3f2ff" stroke="#4dabf7" stroke-width="4"/><line x1="111" y1="35" x2="111" y2="115" stroke="#4dabf7" stroke-dasharray="4"/><text x="111" y="142" text-anchor="middle">${base}cm</text><text x="124" y="82">${height}cm</text>`);
 }
 function paraSvg(base, height) {
-  return `<svg viewBox="0 0 180 120" class="shapeSvg"><polygon points="45,100 165,100 135,30 15,30" fill="#fff4e6" stroke="#f08c00" stroke-width="4"/><line x1="45" y1="30" x2="45" y2="100" stroke="#f08c00" stroke-dasharray="4"/><text x="105" y="115" text-anchor="middle">${base}cm</text><text x="52" y="70">${height}cm</text></svg>`;
-}
-function angleSvg(deg) {
-  const rad = (deg * Math.PI) / 180;
-  const x = 90 + 70 * Math.cos(rad), y = 95 - 70 * Math.sin(rad);
-  return `<svg viewBox="0 0 180 120" class="shapeSvg"><line x1="90" y1="95" x2="165" y2="95" stroke="#f08c00" stroke-width="4"/><line x1="90" y1="95" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#f08c00" stroke-width="4"/><text x="108" y="88">？</text></svg>`;
+  return shapeSvgWrap(`<polygon points="62,115 202,115 172,40 32,40" fill="#fff4e6" stroke="#f08c00" stroke-width="4"/><line x1="62" y1="40" x2="62" y2="115" stroke="#f08c00" stroke-dasharray="4"/><text x="132" y="142" text-anchor="middle">${base}cm</text><text x="70" y="84">${height}cm</text>`);
 }
 function circleSvg(r) {
-  return `<svg viewBox="0 0 180 120" class="shapeSvg"><circle cx="90" cy="60" r="45" fill="#e5dbff" stroke="#7950f2" stroke-width="4"/><line x1="90" y1="60" x2="135" y2="60" stroke="#7950f2" stroke-width="3"/><text x="112" y="52" text-anchor="middle">${r}cm</text></svg>`;
+  return shapeSvgWrap(`<circle cx="110" cy="75" r="52" fill="#e5dbff" stroke="#7950f2" stroke-width="4"/><line x1="110" y1="75" x2="162" y2="75" stroke="#7950f2" stroke-width="3"/><text x="136" y="64" text-anchor="middle">${r}cm</text>`);
 }
 // L字型（大きな長方形から右上を切り取った形）。寸法は図の比率とは別に表示する
 function lShapeSvg(w, h, cw, ch) {
-  return `<svg viewBox="0 0 180 130" class="shapeSvg"><polygon points="35,110 145,110 145,65 90,65 90,20 35,20" fill="#d3f9d8" stroke="#37b24d" stroke-width="4"/><text x="90" y="125" text-anchor="middle">${w}cm</text><text x="20" y="70" text-anchor="middle">${h}cm</text><text x="117" y="58" text-anchor="middle">${cw}cm</text><text x="152" y="90">${ch}cm</text></svg>`;
+  return shapeSvgWrap(`<polygon points="54,118 168,118 168,74 112,74 112,30 54,30" fill="#d3f9d8" stroke="#37b24d" stroke-width="4"/><text x="111" y="144" text-anchor="middle">${w}cm</text><text x="24" y="80" text-anchor="middle">${h}cm</text><text x="140" y="64" text-anchor="middle">${cw}cm</text><text x="174" y="102">${ch}cm</text>`);
+}
+
+// ---- 角度問題 ----
+// 感覚で測るのではなく、分かっている角度から計算で求める形にする。
+// 図の中に既知の角度（○°）と求める角度（？°）を明記する。
+// 角度は「右向きが0°、反時計回り」で数え、画面座標に変換する
+const polar = (cx, cy, r, deg) => {
+  const rad = (deg * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy - r * Math.sin(rad)];
+};
+// 角度の弧（startDeg から endDeg まで反時計回り）
+function angleArc(cx, cy, r, startDeg, endDeg) {
+  const [x1, y1] = polar(cx, cy, r, startDeg);
+  const [x2, y2] = polar(cx, cy, r, endDeg);
+  return `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 0 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="#f08c00" stroke-width="3"/>`;
+}
+// 角度ラベルを弧の真ん中の向きに置く
+function angleLabel(cx, cy, r, deg, text) {
+  const [x, y] = polar(cx, cy, r, deg);
+  return `<text x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" text-anchor="middle">${text}</text>`;
+}
+const ANGLE_LINE = 'stroke="#f08c00" stroke-width="4" stroke-linecap="round"';
+
+// 一直線（180°）: 片方が分かっていて、となりを求める
+function straightAngleSvg(known) {
+  const cx = 110, cy = 112;
+  const [rx, ry] = polar(cx, cy, 82, known);
+  return shapeSvgWrap(
+    `<line x1="22" y1="${cy}" x2="198" y2="${cy}" ${ANGLE_LINE}/>`
+    + `<line x1="${cx}" y1="${cy}" x2="${rx.toFixed(1)}" y2="${ry.toFixed(1)}" ${ANGLE_LINE}/>`
+    + angleArc(cx, cy, 40, 0, known) + angleArc(cx, cy, 40, known, 180)
+    + angleLabel(cx, cy, 62, known / 2, `${known}°`)
+    + angleLabel(cx, cy, 62, (known + 180) / 2, "？°"));
+}
+// 直角（90°）: 片方が分かっていて、残りを求める
+function rightAngleSvg(known) {
+  const cx = 66, cy = 118;
+  const [rx, ry] = polar(cx, cy, 92, known);
+  return shapeSvgWrap(
+    `<line x1="${cx}" y1="${cy}" x2="200" y2="${cy}" ${ANGLE_LINE}/>`
+    + `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="26" ${ANGLE_LINE}/>`
+    + `<line x1="${cx}" y1="${cy}" x2="${rx.toFixed(1)}" y2="${ry.toFixed(1)}" ${ANGLE_LINE}/>`
+    + `<path d="M ${cx + 20} ${cy} L ${cx + 20} ${cy - 20} L ${cx} ${cy - 20}" fill="none" stroke="#f08c00" stroke-width="3"/>`
+    + angleArc(cx, cy, 44, 0, known) + angleArc(cx, cy, 44, known, 90)
+    + angleLabel(cx, cy, 68, known / 2, `${known}°`)
+    + angleLabel(cx, cy, 68, (known + 90) / 2, "？°"));
+}
+// 三角形の内角の和（180°）: 2つ分かっていて、残りを求める。
+// 形が角度とだいたい合うよう、底辺の両端の角度から頂点の位置を計算する
+function triangleAngleSvg(a, b) {
+  const baseY = 122, half = 72, cx = 110;
+  const cot = (deg) => 1 / Math.tan((deg * Math.PI) / 180);
+  const height = (half * 2) / (cot(a) + cot(b));
+  const scale = Math.min(1, 88 / height); // 高すぎる三角形は縮めて収める
+  const ax = cx - half * scale, bx = cx + half * scale;
+  const topX = ax + height * cot(a) * scale, topY = baseY - height * scale;
+  const centroid = [(ax + bx + topX) / 3, (baseY * 2 + topY) / 3];
+  // ラベルは頂点から重心の向きに少し入ったところに置く
+  const labelAt = (vx, vy, text) => {
+    const dx = centroid[0] - vx, dy = centroid[1] - vy;
+    const len = Math.hypot(dx, dy);
+    const x = vx + (dx / len) * 30, y = vy + (dy / len) * 30;
+    return `<text x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" text-anchor="middle">${text}</text>`;
+  };
+  return shapeSvgWrap(
+    `<polygon points="${ax.toFixed(1)},${baseY} ${bx.toFixed(1)},${baseY} ${topX.toFixed(1)},${topY.toFixed(1)}" fill="#e3f2ff" stroke="#4dabf7" stroke-width="4"/>`
+    + labelAt(ax, baseY, `${a}°`) + labelAt(bx, baseY, `${b}°`) + labelAt(topX, topY, "？°"));
+}
+// 対頂角: 向かい合う角度は等しい
+function verticalAngleSvg(known) {
+  const cx = 110, cy = 75;
+  const len = Math.min(88, 62 / Math.cos((known / 2) * Math.PI / 180));
+  const [x1, y1] = polar(cx, cy, len, 90 - known / 2);
+  const [x2, y2] = polar(cx, cy, len, 90 + known / 2);
+  const [x3, y3] = polar(cx, cy, len, 270 - known / 2);
+  const [x4, y4] = polar(cx, cy, len, 270 + known / 2);
+  return shapeSvgWrap(
+    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x3.toFixed(1)}" y2="${y3.toFixed(1)}" ${ANGLE_LINE}/>`
+    + `<line x1="${x2.toFixed(1)}" y1="${y2.toFixed(1)}" x2="${x4.toFixed(1)}" y2="${y4.toFixed(1)}" ${ANGLE_LINE}/>`
+    + angleArc(cx, cy, 34, 90 - known / 2, 90 + known / 2)
+    + angleArc(cx, cy, 34, 270 - known / 2, 270 + known / 2)
+    + angleLabel(cx, cy, 56, 90, `${known}°`)
+    + angleLabel(cx, cy, 56, 270, "？°"));
+}
+function angleQuestion() {
+  const kind = pick(["straight", "right", "triangle", "vertical"]);
+  if (kind === "straight") {
+    const known = pick([30, 40, 50, 60, 70, 110, 120, 130, 140, 150]);
+    const ans = 180 - known;
+    return choiceQuestion(`一直線で ${known}° のとなり、？は何度？`, `${ans}°`,
+      nearChoices(ans, 10).map((v) => `${v}°`), straightAngleSvg(known));
+  }
+  if (kind === "right") {
+    const known = pick([20, 30, 40, 50, 60, 70]);
+    const ans = 90 - known;
+    return choiceQuestion(`直角で ${known}° の残り、？は何度？`, `${ans}°`,
+      nearChoices(ans, 10).map((v) => `${v}°`), rightAngleSvg(known));
+  }
+  if (kind === "triangle") {
+    const a = pick([30, 40, 50, 60, 70]);
+    const b = pick([30, 40, 50, 60, 70].filter((v) => a + v <= 130));
+    const ans = 180 - a - b;
+    return choiceQuestion(`三角形の角度が ${a}° と ${b}°、？は何度？`, `${ans}°`,
+      nearChoices(ans, 10).map((v) => `${v}°`), triangleAngleSvg(a, b));
+  }
+  const known = pick([40, 50, 60, 70, 110, 120, 130, 140]);
+  return choiceQuestion(`向かい合う角度は同じ。${known}° の向かい、？は何度？`, `${known}°`,
+    nearChoices(known, 10).map((v) => `${v}°`), verticalAngleSvg(known));
 }
 const SHAPES = [
   { name: "さんかく", svg: '<polygon points="90,20 155,100 25,100" fill="#ffe8cc" stroke="#f08c00" stroke-width="4"/>' },
@@ -285,13 +393,9 @@ function geometryQuestion(lv) {
     const wrong = SHAPES.filter((s) => s.name !== shape.name)
       .sort(() => Math.random() - 0.5).slice(0, 3).map((s) => s.name);
     return choiceQuestion("この形の名前は？", shape.name, wrong,
-      `<svg viewBox="0 0 180 120" class="shapeSvg">${shape.svg}</svg>`);
+      shapeSvgWrap(`<g transform="translate(20 15)">${shape.svg}</g>`));
   }
-  if (lv === 2) { // 角度
-    const deg = pick([30, 45, 60, 90, 120, 150]);
-    return choiceQuestion("この角度は何度？", `${deg}°`,
-      nearChoices(deg, 15).map((v) => `${v}°`), angleSvg(deg));
-  }
+  if (lv === 2) return angleQuestion(); // 角度の計算（分かっている角度から求める）
   if (lv === 3) { // 長方形の面積・まわりの長さ
     const w = rand(3, 12), h = rand(3, 12);
     if (Math.random() < 0.5) {

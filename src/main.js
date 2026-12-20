@@ -103,6 +103,8 @@ function renderQuestion() {
 
   // 4択かテンキーかを問題の種類で切り替える
   const isChoice = currentQuestion.type === "choice";
+  // 4択（図形など図が大きい問題）はモンスターと問題を上下2段にして図を大きく出す
+  $("gameUI").classList.toggle("choiceLayout", isChoice);
   $("choices").classList.toggle("hidden", !isChoice);
   $("keypad").classList.toggle("hidden", isChoice);
   $("answerDisplay").classList.toggle("hidden", isChoice);

@@ -2,7 +2,9 @@ import * as Logic from './game/logic.js';
 
 // UI関連（旧版と同じ構成。問題文は logic.js が作り、ここは表示と入力だけ担当）
 let currentQuestion;
-let timeLeft = 90;
+let timeLeft = 30;        // 今の問題の残り時間（問題ごとにリセット）
+let questionTimeTotal = 30; // 今の問題の制限時間（残りが少ない判定に使う）
+let gameActive = false;   // 冒険中かどうか（やめた後に演出の続きが動かないように）
 let timerId = null;
 let answerText = ""; // テンキーで入力中の答え（表示専用 div に出す）
 let feedbackLock = false; // 正解/不正解の演出中は入力を受け付けない（二重押し防止）
@@ -70,7 +72,7 @@ function renderPlayerCard() {
   $("playerLevelDisplay").textContent = `レベル ${lv}「${b.title}」`;
   $("expBar").style.width = Math.min(100, (Logic.state.playerExp / Logic.state.nextExp) * 100) + "%";
   $("benefitDisplay").textContent =
-    `⚔️ ダメージ+${b.damageBonus}　⏱ ${b.timeLimit}秒　✨ いろちがい ${b.colorRate.toFixed(1)}%`;
+    `⚔️ ダメージ+${b.damageBonus}　⏱ 1問 30〜90秒${b.timeBonus ? `（+${b.timeBonus}秒）` : ""}　✨ いろちがい ${b.colorRate.toFixed(1)}%`;
   $("nextBenefitDisplay").textContent = `つぎのレベルで：${Logic.nextLevelBenefit(lv)}`;
   $("dexBtn").textContent = `📖 モンスター図鑑（${Logic.dexCount()}/12）`;
 }
@@ -138,8 +140,9 @@ function renderStatus() {
 }
 
 function renderTimer() {
-  $("timer").textContent = `⏱ ${timeLeft}秒`;
-  $("timer").classList.toggle("timerDanger", timeLeft <= 10); // 残り10秒で赤く
+  $("timer").textContent = `⏱ この問題 あと${timeLeft}秒`;
+  // 残りが制限時間の1/6以下になったら赤く（30秒の問題なら5秒、90秒なら15秒）
+  $("timer").classList.toggle("timerDanger", timeLeft <= Math.max(3, questionTimeTotal / 6));
 }
 
 let askedKeys = new Set(); // この冒険で出題済みの問題（同じ問題の繰り返し防止）
@@ -159,17 +162,16 @@ function startGame() {
   feedbackLock = false;
   $("result").textContent = "";
   $("answerReveal").classList.add("hidden");
-  timeLeft = Logic.getLevelBenefits(Logic.state.playerLevel).timeLimit;
+  gameActive = true;
   updateMonsterImage();
-  nextQuestion();
+  nextQuestion(); // 制限時間は問題ごとにここでセットされる
   renderStatus();
-  renderTimer();
   clearInterval(timerId);
   timerId = setInterval(() => {
-    if (feedbackLock) return; // 答えを見せている間は時間を止める（覚える時間を奪わない）
+    if (!gameActive || feedbackLock) return; // 答えを見せている間は時間を止める（覚える時間を奪わない）
     timeLeft--;
     renderTimer();
-    if (timeLeft <= 0) endGame();
+    if (timeLeft <= 0) handleTimeout(); // 時間切れはその問題だけ不正解（ゲームオーバーにはしない）
   }, 1000);
 }
 
@@ -180,7 +182,11 @@ function nextQuestion() {
     const key = (currentQuestion.text || "") + (currentQuestion.svg || "");
     if (!askedKeys.has(key)) { askedKeys.add(key); break; }
   }
+  // 1問ごとの制限時間をリセット（計算の重さで長さが変わる）
+  questionTimeTotal = Logic.questionTimeLimit(currentQuestion, Logic.state.playerLevel);
+  timeLeft = questionTimeTotal;
   renderQuestion();
+  renderTimer();
 }
 
 function submitAnswer(value) {
@@ -216,26 +222,40 @@ function submitAnswer(value) {
     }
     renderStatus();
     feedbackLock = true; // 連打で次の問題まで答えてしまわないよう一瞬だけ止める
-    setTimeout(() => { feedbackLock = false; nextQuestion(); }, 350);
+    setTimeout(() => { feedbackLock = false; if (gameActive) nextQuestion(); }, 350);
   } else {
-    Logic.state.combo = 0;
-    Logic.recordWrong(currentQuestion); // にがて復習用に記録
-    $("result").textContent = "❌ ざんねん…";
-    $("result").className = "wrong";
-    bubble.classList.remove("correctBubble");
-    bubble.classList.add("wrongBubble");
-    // 正しい答えを大きく見せてから次へ（その間タイマーは止まる）
-    const reveal = $("answerReveal");
-    reveal.textContent = `答えは ${currentQuestion.answerText}`;
-    reveal.classList.remove("hidden");
-    renderStatus();
-    feedbackLock = true;
-    setTimeout(() => {
-      reveal.classList.add("hidden");
-      feedbackLock = false;
-      nextQuestion();
-    }, 1500);
+    showWrongAnswer("❌ ざんねん…");
   }
+}
+
+// 不正解と時間切れの共通処理: コンボが切れ、にがて復習に記録され、
+// 正しい答えを大きく見せてから次の問題へ進む（表示中はタイマーが止まる）
+function showWrongAnswer(message) {
+  Logic.state.combo = 0;
+  Logic.recordWrong(currentQuestion); // にがて復習用に記録
+  $("result").textContent = message;
+  $("result").className = "wrong";
+  const bubble = $("speechBubble");
+  bubble.classList.remove("correctBubble");
+  bubble.classList.add("wrongBubble");
+  const reveal = $("answerReveal");
+  reveal.textContent = `答えは ${currentQuestion.answerText}`;
+  reveal.classList.remove("hidden");
+  renderStatus();
+  feedbackLock = true;
+  setTimeout(() => {
+    reveal.classList.add("hidden");
+    feedbackLock = false;
+    if (gameActive) nextQuestion(); // 途中でやめていたら次へ進まない
+  }, 1500);
+}
+
+// 1問の制限時間切れ: その問題は不正解として答えを見せ、冒険は続く
+function handleTimeout() {
+  if (!gameActive || feedbackLock) return;
+  timeLeft = 0;
+  renderTimer();
+  showWrongAnswer("⌛ 時間切れ…");
 }
 
 // ダメージ数字をモンスターの上にポップアップ（一瞬だけの演出）
@@ -317,6 +337,7 @@ function showResultScreen() {
 }
 
 function endGame(isClear = false) {
+  gameActive = false;
   clearInterval(timerId);
   timerId = null;
   gameScreen.classList.add("hidden");
@@ -324,7 +345,7 @@ function endGame(isClear = false) {
   const expResult = Logic.addExp(isClear);
   // クリアしたら次のレベルを開く
   const unlocked = isClear ? Logic.unlockNext(Logic.state.category, Logic.state.stageLevel) : null;
-  $("resultTitle").textContent = isClear ? "🏆 ゲームクリア！" : "⌛ 時間切れ！";
+  $("resultTitle").textContent = isClear ? "🏆 ゲームクリア！" : "🌱 ぼうけん おわり";
   $("resultDetail").innerHTML =
     `${Logic.state.defeatedCount}/${Logic.state.totalMonsters} 討伐完了<br>` +
     `⭐ スター：${Logic.state.stars}<br>` +
@@ -345,6 +366,9 @@ $("startBtn").addEventListener("click", () => {
   startScreen.classList.add("hidden");
   gameScreen.classList.remove("hidden");
   startGame();
+});
+$("quitBtn").addEventListener("click", () => {
+  if (confirm("ぼうけんを やめる？")) endGame(false); // 討伐分だけ経験値が入る
 });
 $("retryBtn").addEventListener("click", () => {
   resultScreen.classList.add("hidden");

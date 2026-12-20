@@ -79,6 +79,10 @@ button { font-family: inherit; border: none; cursor: pointer; }
 #combo { color: #f08c00; }
 #combo.comboHot { background: #ffe8cc; color: #e8590c; }
 #timer.timerDanger { background: #ff6b6b; color: #fff; }
+/* 冒険を途中でやめるボタン（全体の制限時間がなくなったので出口を用意） */
+#quitBtn { background: rgba(255,255,255,.9); border-radius: 99px; padding: 4px 14px;
+  font-size: 15px; font-weight: 900; color: #678; box-shadow: 0 3px 0 rgba(0,0,0,.15); }
+#quitBtn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.15); }
 #hpBarContainer { position: relative; width: 100%; height: 26px; background: #ddd; border: 2px solid #fff; border-radius: 99px; margin-top: 8px; overflow: hidden; }
 #hpText { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 900; color: #fff; text-shadow: 1px 1px 0 rgba(0,0,0,.45); }

@@ -575,17 +575,21 @@ function reviewQuestion() {
   const list = getWrongList();
   const q = pick(list);
   // 旧バージョンの記録（問題文と答えだけ）でも出題できるように補う
+  let question;
   if (!q.type) {
     const num = Number(q.answerText);
-    if (!Number.isNaN(num)) return keypadQuestion(q.text, num);
-    return choiceQuestion(q.text, q.answerText,
+    if (!Number.isNaN(num)) question = keypadQuestion(q.text, num);
+    else question = choiceQuestion(q.text, q.answerText,
       SHAPES.map((s) => s.name).filter((n) => n !== q.answerText).slice(0, 3));
-  }
-  if (q.type === "choice") {
-    return choiceQuestion(q.text, q.answerText,
+  } else if (q.type === "choice") {
+    question = choiceQuestion(q.text, q.answerText,
       q.choices.filter((c) => c !== q.answerText), q.svg || "");
+  } else {
+    question = keypadQuestion(q.text, q.answer);
   }
-  return keypadQuestion(q.text, q.answer);
+  question.category = q.category;     // 記録時のカテゴリ・レベル（制限時間用）
+  question.stageLevel = q.stageLevel;
+  return question;
 }
 
 // ================= レベル解放 =================
@@ -619,15 +623,35 @@ const GENERATORS = {
 
 export function generateQuestion() {
   const { category, stageLevel } = state;
-  if (category === "review") return reviewQuestion();
-  if (category === "random") {
+  let q, cat = category, lv = stageLevel;
+  if (category === "review") {
+    q = reviewQuestion();
+    // 復習は記録時のカテゴリ・レベルで制限時間を決める（旧記録は不明なので既定値）
+    cat = q.category || "review";
+    lv = q.stageLevel || 3;
+  } else if (category === "random") {
     // 全部ランダム: 復習以外の全カテゴリから混ぜる。
     // レベルはそのカテゴリの解放済み範囲（最低2まで）から選ぶので、進み具合に合った難しさになる
-    const cat = pick(LEVELED);
+    cat = pick(LEVELED);
     const unlocked = loadProgress()[cat];
-    return GENERATORS[cat](rand(1, Math.max(2, unlocked)));
+    lv = rand(1, Math.max(2, unlocked));
+    q = GENERATORS[cat](lv);
+  } else {
+    q = GENERATORS[category](stageLevel);
   }
-  return GENERATORS[category](stageLevel);
+  // どのカテゴリ・レベルの問題かを問題自体に持たせる（制限時間の決定に使う）
+  q.category = cat;
+  q.stageLevel = lv;
+  return q;
+}
+
+// ================= 1問ごとの制限時間 =================
+// 冒険全体ではなく1問ごとに数える。全問題90秒スタートで、
+// その冒険の中で正解を重ねるほど制限時間が伸びる（連続正解数×5秒）。
+// 間違えるとボーナス分はなくなり、90秒に戻る。
+export const BASE_QUESTION_TIME = 90;
+export function questionTimeLimit(question, playerLevel, combo = 0) {
+  return BASE_QUESTION_TIME + combo * 5 + getLevelBenefits(playerLevel).timeBonus;
 }
 
 export function checkAnswer(question, userInput) {
@@ -715,7 +739,7 @@ export function getLevelBenefits(level) {
     level,
     title: getTitle(level),
     damageBonus: level,                          // 正解ダメージ 10 + この値 + コンボ
-    timeLimit: 90 + Math.floor(level / 5) * 5,   // レベル5ごとに制限時間+5秒
+    timeBonus: Math.floor(level / 5) * 5,        // レベル5ごとに1問の制限時間+5秒
     // 出現率（%表示用）。しきい値の差がそのまま各バリエーションの確率になる
     colorRate: 15 + rareBonus * 100,
     blackRate: 3 + rareBonus * 40,
@@ -729,7 +753,7 @@ export function nextLevelBenefit(level) {
   const now = getLevelBenefits(level);
   const next = getLevelBenefits(level + 1);
   const gains = [`ダメージ+${next.damageBonus}`];
-  if (next.timeLimit > now.timeLimit) gains.push(`制限時間 ${next.timeLimit}秒`);
+  if (next.timeBonus > now.timeBonus) gains.push(`1問の制限時間 +${next.timeBonus}秒`);
   if (next.title !== now.title) gains.push(`称号「${next.title}」`);
   gains.push("レアが出やすくなる");
   return gains.join("・");
@@ -739,7 +763,7 @@ export function levelUpMessages(before, after) {
   if (after <= before) return [];
   const a = getLevelBenefits(before), b = getLevelBenefits(after);
   const msgs = [`ダメージが +${a.damageBonus} → +${b.damageBonus} に上がった！`];
-  if (b.timeLimit > a.timeLimit) msgs.push(`制限時間が ${a.timeLimit}秒 → ${b.timeLimit}秒 になった！`);
+  if (b.timeBonus > a.timeBonus) msgs.push(`1問の制限時間が +${a.timeBonus}秒 → +${b.timeBonus}秒 になった！`);
   msgs.push(`いろちがい出現率 ${a.colorRate.toFixed(1)}% → ${b.colorRate.toFixed(1)}%！`);
   if (b.title !== a.title) msgs.push(`称号が「${b.title}」になった！`);
   return msgs;

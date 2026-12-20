@@ -1,529 +1,250 @@
-/* 全画面共通：スマホ基準 */
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-html, body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  overflow-x: hidden; /* 横スクロールを完全に封印 */
-}
-
+/* 九九モン 全スタイル。iPhone縦を基準に、iPad横では左右分割する */
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; width: 100%; overflow-x: hidden; }
 body {
-  margin: 0;
-  padding: 0;
   font-family: "Noto Sans JP", sans-serif;
   height: 100dvh;
   background: #8fd3f4;
+  touch-action: manipulation; /* ダブルタップズームで誤操作しないように */
 }
+button { font-family: inherit; border: none; cursor: pointer; }
+.hidden { display: none !important; }
 
-button {
-  padding: 12px 20px;
-  font-size: 20px;
-  border: none;
-  border-radius: 10px;
-  cursor: pointer;
-  margin: 5px;
-}
-
-/* ------------------------------
-   START SCREEN
------------------------------- */
+/* ---------- ホーム画面 ---------- */
 #startScreen {
-  width: 100%;
-  height: 100vh;          /* ← min-height ではなく height にする */
-  overflow-y: auto;       /* ← スクロールはここで管理 */
-
-  background-image: url("../background/start_bg.png");
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-
-  padding: 0;             /* ← 余白は子側で管理する */
+  width: 100%; height: 100dvh; overflow-y: auto;
+  background-image: url("/background/start_bg.webp");
+  background-size: cover; background-position: center;
 }
-
 .startInner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center; /* ← 中央寄せはここで */
-  min-height: 100%;        /* ← 親の高さに合わせる */
-
-  padding: 40px 0;         /* ← スタートボタンが切れないように余白 */
+  display: flex; flex-direction: column; align-items: center;
+  min-height: 100%; max-width: 560px; margin: 0 auto;
+  /* safe-area: ノッチやホームバーにボタンが隠れないようにする */
+  padding: calc(24px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+           calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 }
-
 #gameTitle {
-  font-size: 40px;
-  font-weight: 700;
-  color: #ff7f50;
+  font-size: 48px; font-weight: 900; color: #ff7f50; margin: 8px 0 4px;
   text-shadow: 3px 3px 0 #fff, 5px 5px 0 #ffb6a1;
-  margin: 0;
-  margin-bottom: 100px;
 }
-
-#difficultySelect {
-  display: flex;
-  gap: 16px;
-  margin-bottom: 20px;
+.playerLevelDisplay {
+  font-size: 18px; font-weight: 700; margin: 0 0 16px;
+  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff;
 }
-
-.difficulty {
-  font-size: 18px;
-  padding: 10px 18px;
-  border-radius: 10px;
-  border: none;
-  background-color: #fff;
-  box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+.selectTitle { margin: 14px 0 8px; font-size: 18px; color: #234;
+  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
+.category-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.level-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; }
+.levelBtn {
+  padding: 12px 2px; font-size: 15px; font-weight: 900; border-radius: 14px;
+  background: rgba(255,255,255,.85); color: #345; box-shadow: 0 3px 0 rgba(0,0,0,.15);
 }
-
-#modeSelect {
-  display: flex;
-  gap: 16px;
-  margin-top: 10px;
-  margin-bottom: 20px;
+.levelBtn small { display: block; font-size: 10px; font-weight: 700; color: #89a; margin-top: 3px; line-height: 1.3; }
+.levelBtn.active { background: #4dabf7; color: #fff; }
+.levelBtn.active small { color: #e7f5ff; }
+.levelBtn.locked { opacity: .55; }
+.categoryBtn {
+  padding: 12px 4px; font-size: 15px; font-weight: 900; border-radius: 16px;
+  background: rgba(255,255,255,.9); color: #345; box-shadow: 0 3px 0 rgba(0,0,0,.15);
 }
-
-.modeBtn {
-  font-size: 18px;
-  padding: 10px 18px;
-  border-radius: 10px;
-  border: none;
-  background-color: #fff;
-  box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-  cursor: pointer;
-}
-
-.modeBtn.active {
-  background-color: #ffb6a1;
-}
-
-/* スタートボタン */
+.categoryBtn small { display: block; font-size: 10px; font-weight: 700; color: #89a; margin-top: 3px; }
+.categoryBtn.active { background: #ffb6a1; }
+.categoryBtn:disabled { opacity: .55; }
 #startBtn {
-  font-size: 22px;
-  padding: 12px 28px;
-  border-radius: 12px;
-  border: none;
-  background-color: #ff7f50;
-  color: white;
-  margin-bottom: 20px;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+  width: 100%; margin-top: 22px; padding: 18px; font-size: 22px; font-weight: 900;
+  border-radius: 18px; background: #ff6b6b; color: #fff; box-shadow: 0 5px 0 #d94f4f;
 }
+#startBtn:active { transform: translateY(3px); box-shadow: 0 2px 0 #d94f4f; }
+#startBtn:disabled { background: #adb5bd; box-shadow: 0 5px 0 #868e96; }
+.reviewNote { font-weight: 700; color: #345; margin: 14px 0 0;
+  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
 
-/* ------------------------------
-   GAME SCREEN
------------------------------- */
-#gameScreen {
-  width: 100%;
-  height: 100dvh;
-  position: relative;
-  overflow: hidden;
-}
-.game-screen img {
-  max-width: 100%;
-  height: auto;
-}
-
-/* 背景（薄く） */
+/* ---------- ゲーム画面 ---------- */
+#gameScreen { width: 100%; height: 100dvh; position: relative; overflow: hidden; }
 #gameScreen::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: url("/background/start_bg.png");
-  background-size: cover;
-  background-position: center;
-  opacity: 0.15;
-  z-index: 1;
+  content: ""; position: absolute; inset: 0;
+  background-image: url("/background/start_bg.webp");
+  background-size: cover; background-position: center; opacity: .18;
 }
-
-/* UI本体（スマホで中央に広がる） */
 #gameUI {
-  position: relative;
-  z-index: 2;
-
-  width: 100%;
-  height: 100%;
-  padding: 20px;
-
-  display: flex;
-  flex-direction: column;
-  justify-content: center; /* ← 上寄せ防止 */
-  align-items: center;
+  position: relative; z-index: 2; height: 100%;
+  display: flex; flex-direction: column; align-items: center;
+  max-width: 560px; margin: 0 auto;
+  padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+           calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 }
-
-/* 入力欄 */
-#answerInput {
-  width: 80%;
-  padding: 10px;
-  font-size: 24px;
-  border-radius: 10px;
-  border: 2px solid #aaa;
-  text-align: center;
-  margin-bottom: 10px;
+#battleSide, #inputSide { width: 100%; display: flex; flex-direction: column; align-items: center; }
+#hud { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 19px; font-weight: 900; min-height: 34px; }
+#timer, #combo, #stars { background: rgba(255,255,255,.9); border-radius: 99px; padding: 4px 14px; min-width: 84px; text-align: center; }
+#combo { color: #f08c00; }
+#combo.comboHot { background: #ffe8cc; color: #e8590c; }
+#timer.timerDanger { background: #ff6b6b; color: #fff; }
+#hpBarContainer { position: relative; width: 100%; height: 26px; background: #ddd; border: 2px solid #fff; border-radius: 99px; margin-top: 8px; overflow: hidden; }
+#hpText { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 900; color: #fff; text-shadow: 1px 1px 0 rgba(0,0,0,.45); }
+#hpBar { height: 100%; width: 100%; background: linear-gradient(90deg, #ff8787, #ff0000); transition: width .3s ease; }
+#score { font-size: 15px; font-weight: 700; margin-top: 6px; }
+#monsterWithBubble { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; }
+#monsterWrap { position: relative; width: 46%; max-width: 270px; text-align: center; }
+#monsterImg { width: 100%; border-radius: 18px; display: block; }
+#monsterName { margin: 4px 0 0; font-size: 16px; font-weight: 900; color: #234;
+  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
+#damagePopup { position: absolute; top: 6%; left: 50%; transform: translateX(-50%);
+  font-size: 40px; font-weight: 900; color: #ff6b6b; opacity: 0; pointer-events: none;
+  text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff; }
+#damagePopup.show { animation: damagePop .8s ease-out; }
+@keyframes damagePop {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(.6); }
+  25% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
 }
-
-/* ------------------------------
-   GAME SCREEN エフェクト
------------------------------- */
-.easy { color: #2ecc71; }
-.normal { color: #3498db; }
-.hard { color: #e74c3c; }
-
-/* レア演出のポップアップ */
-#rareEffect {
-  display: none;
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #ffffff;
-  padding: 10px 20px;
-  border-radius: 10px;
-  box-shadow: 0 4px 10px #00000030;
-  font-size: 20px;
-  font-weight: bold;
-  z-index: 999;
-  animation: rarePop 0.3s ease-out;
+#monsterImg.hit { animation: hitShake .35s ease-out; }
+@keyframes hitShake {
+  0%,100% { transform: translateX(0); filter: none; }
+  25% { transform: translateX(-8px); filter: brightness(1.6); }
+  55% { transform: translateX(8px); }
+  80% { transform: translateX(-4px); }
 }
-
-/* フェード＋ポップアニメーション */
-@keyframes rarePop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -10px) scale(0.8);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-}
-
-/* モンスター＋吹き出し */
-#monsterWithBubble {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-/* 吹き出し */
+#answerReveal { margin-top: 6px; padding: 10px 26px; font-size: 30px; font-weight: 900;
+  color: #fff; background: #ff6b6b; border-radius: 16px; box-shadow: 0 4px 0 #d94f4f; }
 #speechBubble {
-  background: #ffffff;
-  border-radius: 12px;
-  padding: 16px 20px;
-  box-shadow: 0 4px 10px #00000030;
-  max-width: 70%;
-  font-size: 26px;
-  font-weight: bold;
-  position: relative;
+  flex: 1; background: #fff; border: 3px solid #a5d8ff; border-radius: 18px; padding: 16px 12px;
+  box-shadow: 0 4px 10px rgba(0,0,0,.2); font-size: clamp(28px, 7vw, 38px); font-weight: 900;
+  text-align: center; color: #123; line-height: 1.35;
+}
+.shapeSvg { width: 100%; max-width: 260px; height: auto; }
+.shapeSvg text { font-size: 17px; font-weight: 900; fill: #234; }
+.pop { animation: pop .25s ease-out; }
+@keyframes pop { 0% { transform: scale(.7); opacity: 0; } 80% { transform: scale(1.05); } 100% { transform: scale(1); } }
+.correctBubble { background: #d4f8d4; }
+.wrongBubble { background: #ffd4d4; }
+#result { font-size: 26px; font-weight: 900; min-height: 30px; margin-top: 8px; text-align: center; }
+#result:not(:empty) { display: inline-block; padding: 8px 28px; border-radius: 999px;
+  border: 3px solid; background: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.18); }
+.correct { color: #1e7e34; border-color: #28a745; background: #e6f9ec; }
+.wrong { color: #c92a3a; border-color: #dc3545; background: #ffeef0; animation: shake .3s ease-out; }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+#rareEffect {
+  display: none; position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 50%;
+  transform: translateX(-50%); background: #fff; padding: 10px 20px; border-radius: 12px;
+  box-shadow: 0 4px 10px rgba(0,0,0,.2); font-size: 19px; font-weight: 900; z-index: 9; white-space: nowrap;
 }
 
-#speechBubble::before {
-  content: "";
-  position: absolute;
-  left: -16px;
-  top: 20px;
-  border-width: 10px 16px 10px 0;
-  border-style: solid;
-  border-color: transparent #ffffff transparent transparent;
+/* 答え表示（input ではないのでキーボードもズームも出ない） */
+#answerDisplay {
+  width: 70%; min-height: 56px; margin-top: 6px; padding: 8px;
+  font-size: 32px; font-weight: 900; text-align: center; color: #4dabf7;
+  background: #fff; border: 3px solid #a5d8ff; border-radius: 16px;
 }
-
-/* アニメーション */
-.pop {
-  animation: pop 0.25s ease-out;
-}
-
-@keyframes pop {
-  0% { transform: scale(0.6); opacity: 0; }
-  80% { transform: scale(1.05); opacity: 1; }
-  100% { transform: scale(1); }
-}
-
-/* 正解・不正解で色変更 */
-.correctBubble {
-  background: #d4f8d4;
-}
-
-.wrongBubble {
-  background: #ffd4d4;
-}
-
-#answerBtn {
-  background: #4caf50;
-  color: white;
-}
-
-#result {
-  font-size: 24px;
-  font-weight: bold;
-  height: 40px;
-  margin-top: 10px;
-  text-align: center;
-}
-
-.correct {
-  color: #28a745;
-  animation: pop 0.2s ease-out;
-}
-
-.wrong {
-  color: #dc3545;
-  animation: shake 0.3s ease-out;
-}
-
-@keyframes shake {
-  0% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  50% { transform: translateX(6px); }
-  75% { transform: translateX(-6px); }
-  100% { transform: translateX(0); }
-}
-
-#score, #timer {
-  font-size: 18px;
-  margin-top: 10px;
-}
-
-#keypad {
-  width: 100%;
-  max-width: 320px;
-  margin: 10px auto 0;
-  padding: 0 4px;
-}
-
-#keypad .row {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  margin-bottom: 8px;
-}
-
+#keypad { width: 100%; max-width: 380px; margin-top: 10px; }
+#keypad .row { display: flex; gap: 8px; margin-bottom: 8px; }
 #keypad .key {
-  flex: 1;                 
-  height:55px;
-  margin: 4px;
-  font-size: 24px;        
-  border-radius: 12px;
-  border: none;
-  background: #ffffff;
-  box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-  cursor: pointer;
-  touch-action: manipulation;
+  flex: 1; height: 60px; font-size: 26px; font-weight: 900; border-radius: 14px;
+  background: #fff; color: #345; box-shadow: 0 4px 0 rgba(0,0,0,.18);
+}
+#keypad .key:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.18); }
+#keypad .enter { background: #51cf66; color: #fff; }
+#keypad .del { background: #ff8787; color: #fff; }
+#choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 420px; margin-top: 12px; }
+.choiceBtn {
+  padding: 20px 6px; font-size: 22px; font-weight: 900; border-radius: 16px;
+  background: #fff; color: #345; box-shadow: 0 4px 0 rgba(0,0,0,.18);
+}
+.choiceBtn:active { transform: translateY(3px); }
+
+/* iPad・横向き: 左にモンスター、右に入力部 */
+@media (min-width: 760px) and (orientation: landscape) {
+  #gameUI { flex-direction: row; max-width: 1100px; gap: 28px; align-items: center; }
+  #battleSide, #inputSide { flex: 1; }
+  #monsterWrap { max-width: 360px; }
+  .startInner { max-width: 760px; }
+  .category-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
-#keypad .key:active {
-  transform: scale(0.9);
-  filter: brightness(0.9);
-}
-
-#keypad .enter {
-  background: #4caf50;
-  color: white;
-}
-
-#keypad .del {
-  background: #ff6666;
-  color: white;
-}
-
-#hpBarContainer {
-  width: 100%;
-  height: 20px;
-  background: #ddd;
-  border-radius: 10px;
-  margin-top: 10px;
-  overflow: hidden;
-}
-
-#hpBar {
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(90deg, #ff6666, #ff0000);
-  transition: width 0.3s ease;
-}
-
-#monsterCanvas {
-  width: 300px;
-  height: 300px;
-  display: block;
-  margin: 0 auto;
-}
-
-#monsterImg {
-  width: 150px;
-  display: block;
-  margin: 0 auto;
-}
-/* ------------------------------
-   RESULT SCREEN
------------------------------- */
+/* ---------- 結果画面 ---------- */
 #resultScreen {
-  width: 100%;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column; /* ← 横並び防止 */
-  justify-content: center;
-  align-items: center;
-  overflow: hidden;
-
-  background-image: url("/background/start_bg.png");
-  background-size: cover;
-  background-position: center;
+  width: 100%; height: 100dvh; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background-image: url("/background/start_bg.webp");
+  background-size: cover; background-position: center;
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
 }
-
-/* リザルト画面のボード */
 #resultBoard {
-  border: 3px solid #fff;
-  background: rgba(255, 250, 240, 0.9); /* クリーム色 */
-  padding: 20px 30px;
-  border-radius: 16px;
-  box-shadow: 0 6px 16px rgba(0,0,0,0.25);
-  text-align: center;
-
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-  
-  max-width: 90%;
+  background: rgba(255,250,240,.92); border: 3px solid #fff; border-radius: 18px;
+  padding: 20px 30px; text-align: center; box-shadow: 0 6px 16px rgba(0,0,0,.25); max-width: 92%;
 }
-
-#resultTitle {
-  font-size: 24px;
-  font-weight: bold;
-  margin-bottom: 20px;
-}
-
-#resultDetail {
-  font-size: 24px;
-}
-
-#retryBtn, #backToTitleBtn {
-  font-size: 20px;
-  padding: 10px 20px;
-  border-radius: 10px;
-  border: none;
-  background-color: #ff7f50;
-  color: white;
-  cursor: pointer;
-  margin-bottom: 20px;
-}
-
-/* リザルト画面のモンスター一覧 */
-.result-monster-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 20px;
-  margin-bottom: 20px;
-}
-
-/* 1体分のカード */
+#resultTitle { font-size: 26px; margin: 0 0 12px; }
+#resultDetail { font-size: 19px; line-height: 1.6; margin: 0; }
+.result-monster-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 20px 0; }
 .result-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  background: #ffffffcc;
-  padding: 10px 14px;
-  border-radius: 12px;
-  box-shadow: 0 4px 10px #00000030;
-  min-width: 100px;
+  display: flex; flex-direction: column; align-items: center;
+  background: rgba(255,255,255,.85); padding: 10px 14px; border-radius: 14px;
+  box-shadow: 0 4px 10px rgba(0,0,0,.2); min-width: 104px;
 }
-
-/* モンスター画像 */
-.resultMonsterIcon {
-  width: 80px;
-  height: auto;
-  margin-bottom: 6px;
-}
-
-/* ×3 の表示 */
-.result-count {
-  font-size: 20px;
-  font-weight: bold;
-  color: #333;
-}
-
-/* 黒レア（Lv7,8,9） */
-.result-item.black-rare {
-  border: 3px solid #a56bff;
-  box-shadow: 0 0 12px #a56bff;
-}
-
-/* 虹レア（Lv10,11,12） */
+.resultMonsterIcon { width: 88px; height: auto; border-radius: 10px; }
+.result-count { font-size: 19px; font-weight: 900; }
+.result-item.black-rare { border: 3px solid #a56bff; box-shadow: 0 0 12px #a56bff; }
 .result-item.rainbow-rare {
   border: 3px solid transparent;
-  background: linear-gradient(#ffffffcc, #ffffffcc) padding-box,
+  background: linear-gradient(rgba(255,255,255,.85), rgba(255,255,255,.85)) padding-box,
               linear-gradient(45deg, red, orange, yellow, green, blue, purple) border-box;
   box-shadow: 0 0 12px #ffb6ff;
 }
-
-.danTitle {
-  text-align: center;
-  font-size: 20px;
-  margin-bottom: 10px;
-  color: #555;
+#retryBtn, #backToTitleBtn {
+  width: min(420px, 90%); padding: 16px; margin-bottom: 12px;
+  font-size: 20px; font-weight: 900; border-radius: 16px;
+  background: #ff7f50; color: #fff; box-shadow: 0 4px 0 #d95f33;
 }
 
-/* ▼ グリッド背景は透過のまま */
-#danSelect {
-  margin-top: 16px;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
+/* ---------- プレイヤーカード（レベルメリット表示） ---------- */
+#playerCard {
+  width: 100%; background: rgba(255,255,255,.88); border-radius: 18px;
+  padding: 12px 16px; margin-bottom: 12px; text-align: center;
+  box-shadow: 0 4px 10px rgba(0,0,0,.18);
 }
-
-/* ▼ グリッドの余白を少し広げる */
-.dan-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;               /* ← ボタン間の余白を広げる */
-  padding: 0 20px;         /* ← 左右に余白を追加して見やすく */
+#playerCard .playerLevelDisplay { margin: 0 0 8px; font-size: 21px; text-shadow: none; color: #234; }
+#expBarContainer { height: 14px; background: #e9ecef; border-radius: 99px; overflow: hidden; }
+#expBar { height: 100%; width: 0; background: linear-gradient(90deg, #4dabf7, #9775fa); transition: width .4s ease; }
+#benefitDisplay { margin: 8px 0 2px; font-size: 16px; font-weight: 900; color: #345; }
+#nextBenefitDisplay { margin: 2px 0 0; font-size: 14px; font-weight: 700; color: #e8590c; }
+#dexBtn {
+  width: 100%; padding: 14px; font-size: 19px; font-weight: 900; border-radius: 16px;
+  background: #9775fa; color: #fff; box-shadow: 0 4px 0 #7950f2; margin-bottom: 6px;
 }
+#dexBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #7950f2; }
 
-/* ▼ ボタンを太くする */
-.danBtn {
-  font-size: 22px;         /* ← 少し大きめに戻す */
-  padding: 18px 0;         /* ← 縦の太さを増やす */
-  min-width: 80px;         /* ← 横幅の最低値を設定（太くなる） */
-  border-radius: 12px;
-  background-color: rgba(255,255,255,0.5);
-  backdrop-filter: blur(4px);
-  border: 1px solid rgba(255,255,255,0.3);
-  box-shadow: 0 3px 6px rgba(0,0,0,0.15);
-  transition: transform 0.1s, background-color 0.2s;
+/* ---------- モンスター図鑑 ---------- */
+#dexScreen {
+  width: 100%; height: 100dvh; overflow-y: auto;
+  background-image: url("/background/start_bg.webp");
+  background-size: cover; background-position: center;
 }
-
-.danBtn:active {
-  transform: scale(0.9);
+.dexInner {
+  max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; align-items: center;
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
 }
-
-/* ▼ 全部ボタンも太くする */
-.dan-all {
-  display: flex;
-  justify-content: center;
-  margin-top: 14px;
+#dexTitle { font-size: 30px; font-weight: 900; color: #234; margin: 0;
+  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
+#dexProgress { font-size: 19px; font-weight: 900; color: #345; margin: 8px 0 16px;
+  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
+#dexGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; }
+@media (min-width: 760px) { #dexGrid { grid-template-columns: repeat(4, 1fr); } }
+.dexCell {
+  background: rgba(255,255,255,.9); border-radius: 16px; padding: 10px 6px; text-align: center;
+  box-shadow: 0 3px 0 rgba(0,0,0,.15);
 }
-
-.dan-all .danBtn {
-  width: 60%;              /* ← 太めの幅にする */
-  min-width: 120px;        /* ← 最低幅をさらに確保 */
+.dexCell img { width: 100%; max-width: 150px; border-radius: 12px; display: block; margin: 0 auto; }
+.dexCell.unknown img { filter: brightness(0) opacity(.35); } /* 未討伐はシルエット */
+.dexName { margin: 6px 0 2px; font-size: 15px; font-weight: 900; color: #234; }
+.dexCount { margin: 0; font-size: 12px; font-weight: 700; color: #89a; }
+.dexCell.black-rare { border: 3px solid #a56bff; box-shadow: 0 0 12px #a56bff; }
+.dexCell.rainbow-rare {
+  border: 3px solid transparent;
+  background: linear-gradient(rgba(255,255,255,.9), rgba(255,255,255,.9)) padding-box,
+              linear-gradient(45deg, red, orange, yellow, green, blue, purple) border-box;
+  box-shadow: 0 0 12px #ffb6ff;
 }
-
-.playerLevelDisplay {
-  font-size: 20px;
-  font-weight: 700;
-  color: #000; /* 黒文字 */
-  text-shadow:
-    -1px -1px 0 #fff,
-     1px -1px 0 #fff,
-    -1px  1px 0 #fff,
-     1px  1px 0 #fff; /* 白縁取り */
-  margin-bottom: 10px;
-}
-
-.hidden {
-  display: none !important;
+#dexBackBtn {
+  width: min(420px, 90%); padding: 16px; margin-top: 20px; font-size: 20px; font-weight: 900;
+  border-radius: 16px; background: #ff7f50; color: #fff; box-shadow: 0 4px 0 #d95f33;
 }

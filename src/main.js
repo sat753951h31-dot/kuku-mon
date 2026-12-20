@@ -1,387 +1,394 @@
 import * as Logic from './game/logic.js';
 
-//UI関連
+// UI関連（旧版と同じ構成。問題文は logic.js が作り、ここは表示と入力だけ担当）
 let currentQuestion;
-let timeLeft = 60;
+let timeLeft = 90;
 let timerId = null;
-let gameStarted = false;
+let answerText = ""; // テンキーで入力中の答え（表示専用 div に出す）
+let feedbackLock = false; // 正解/不正解の演出中は入力を受け付けない（二重押し防止）
+let newMonsters = [];     // このバトルで図鑑に新しく載ったモンスター名
 
-// UI 要素取得
-const startBtn = document.getElementById("startBtn");
-const questionEl = document.getElementById("question");
-const answerInput = document.getElementById("answerInput");
-const resultEl = document.getElementById("result");
-const scoreEl = document.getElementById("score");
-const timerEl = document.getElementById("timer");
-const startScreen = document.getElementById("startScreen");
-const gameScreen = document.getElementById("gameScreen");
-const resultScreen = document.getElementById("resultScreen");
-const retryBtn = document.getElementById("retryBtn");
-const backToTitleBtn = document.getElementById("backToTitleBtn");
+const $ = (id) => document.getElementById(id);
+const startScreen = $("startScreen"), gameScreen = $("gameScreen"), resultScreen = $("resultScreen");
 
-// UI に問題を表示
-function renderQuestion() {
-  const q = document.getElementById("questionText");
-  q.textContent = `${currentQuestion.a} ${currentQuestion.op} ${currentQuestion.b} は？`;
+// ---- ホーム画面: カテゴリとレベル（1〜5）のボタンは logic.js の表から作る ----
+function buildSelects() {
+  const categorySelect = $("categorySelect");
+  categorySelect.innerHTML = "";
+  Logic.CATEGORIES.forEach((cat) => {
+    const btn = document.createElement("button");
+    btn.className = "categoryBtn" + (cat.id === Logic.state.category ? " active" : "");
+    // 復習は残っている問題数、全部ランダムは説明、他はレベルの入口を出す
+    const sub = cat.id === "review" ? `のこり ${Logic.getWrongList().length}もん`
+      : cat.id === "random" ? "ぜんぶ まぜて出題" : cat.levels[0] + "〜";
+    btn.innerHTML = `${cat.icon} ${cat.label}<small>${sub}</small>`;
+    btn.addEventListener("click", () => {
+      Logic.state.category = cat.id;
+      buildSelects(); // レベル一覧とスタート可否を作り直す
+    });
+    categorySelect.appendChild(btn);
+  });
 
-  q.className = Logic.state.difficulty;
-
-  const bubble = document.getElementById("speechBubble");
-  bubble.classList.remove("correctBubble", "wrongBubble", "pop");
-
-  void bubble.offsetWidth; // アニメーション再適用
-  bubble.classList.add("pop");
-}
-
-
-// UI にモンスターを表示
-function renderStatus() {
-  scoreEl.textContent = `モンスターHP: ${Logic.state.monsterHp} / レベル: ${Logic.state.level}`;
-  renderHpBar();
-}
-
-// UI にタイマー表示
-function renderTimer() {
-  timerEl.textContent = `残り時間: ${timeLeft}秒`;
-}
-
-// UI にHPバーを表示
-function renderHpBar() {
-  const maxHp = 30 + (Logic.state.level - 1) * 10;
-  const percent = (Logic.state.monsterHp / maxHp) * 100;
-  const hpBar = document.getElementById("hpBar");
-  hpBar.style.width = percent + "%";
-}
-
-// ゲーム開始（UI 版）
-function startGame() {
-  Logic.state.score = 0;
-  Logic.state.level = 1;
-  Logic.state.correctCount = 0;
-  Logic.state.monsterHp = 30;
-  Logic.state.defeatedCount = 0;
-  Logic.state.defeatedSummary = {}; 
-
-  resultEl.textContent = "";
-  answerInput.value = "";
-
-  gameStarted = true;
-
-  updateMonsterImage();
-  
-  if (Logic.state.difficulty === "easy") {
-    timeLeft = 120;
-  } else {
-    timeLeft = 60;
+  // レベル選択（復習と全部ランダムはレベル制なしなので隠す）
+  const isReview = Logic.state.category === "review";
+  const noLevel = isReview || Logic.state.category === "random";
+  $("levelTitle").classList.toggle("hidden", noLevel);
+  $("levelSelect").classList.toggle("hidden", noLevel);
+  const levelSelect = $("levelSelect");
+  levelSelect.innerHTML = "";
+  if (!noLevel) {
+    const unlocked = Logic.loadProgress()[Logic.state.category];
+    if (Logic.state.stageLevel > unlocked) Logic.state.stageLevel = unlocked;
+    const cat = Logic.CATEGORIES.find((c) => c.id === Logic.state.category);
+    for (let lv = 1; lv <= 5; lv++) {
+      const btn = document.createElement("button");
+      const locked = lv > unlocked;
+      btn.className = "levelBtn" + (lv === Logic.state.stageLevel ? " active" : "") + (locked ? " locked" : "");
+      btn.innerHTML = locked ? `🔒<small>レベル${lv}</small>` : `レベル${lv}<small>${cat.levels[lv - 1]}</small>`;
+      btn.disabled = locked; // クリアすると次が開く
+      btn.addEventListener("click", () => {
+        Logic.state.stageLevel = lv;
+        buildSelects();
+      });
+      levelSelect.appendChild(btn);
+    }
   }
 
-  nextQuestion();
-  renderQuestion();
-  renderStatus();
-  renderTimer();
-
-  startTimer();
+  // 復習は記録が空だと開始できない
+  const reviewEmpty = isReview && Logic.getWrongList().length === 0;
+  $("reviewNote").textContent = Logic.state.category === "random"
+    ? "ぜんぶのカテゴリから まぜて出るよ" : "間違えた問題が たまると ここで復習できるよ";
+  $("reviewNote").classList.toggle("hidden", !reviewEmpty && Logic.state.category !== "random");
+  $("startBtn").disabled = reviewEmpty;
+  $("startBtn").textContent = reviewEmpty ? "まだ にがて問題がないよ" : "ぼうけんスタート！";
 }
 
-// タイマー更新
-function startTimer() {
+// ホームのプレイヤーカード: レベル・称号・経験値バー・メリット・次のレベルのごほうび
+function renderPlayerCard() {
+  const lv = Logic.state.playerLevel;
+  const b = Logic.getLevelBenefits(lv);
+  $("playerLevelDisplay").textContent = `レベル ${lv}「${b.title}」`;
+  $("expBar").style.width = Math.min(100, (Logic.state.playerExp / Logic.state.nextExp) * 100) + "%";
+  $("benefitDisplay").textContent =
+    `⚔️ ダメージ+${b.damageBonus}　⏱ ${b.timeLimit}秒　✨ いろちがい ${b.colorRate.toFixed(1)}%`;
+  $("nextBenefitDisplay").textContent = `つぎのレベルで：${Logic.nextLevelBenefit(lv)}`;
+  $("dexBtn").textContent = `📖 モンスター図鑑（${Logic.dexCount()}/12）`;
+}
+
+// 図鑑画面: 討伐済みは画像+名前+討伐数、未討伐はシルエット+？？？
+function buildDex() {
+  const dex = Logic.loadDex();
+  $("dexProgress").textContent = `あつめたモンスター ${Logic.dexCount()} / 12`;
+  const grid = $("dexGrid");
+  grid.innerHTML = "";
+  Logic.MONSTERS.forEach((m) => {
+    const count = dex[m.src] || 0;
+    const cell = document.createElement("div");
+    cell.className = "dexCell" + (count ? " found" : " unknown") +
+      (m.rarity === "black" ? " black-rare" : m.rarity === "rainbow" ? " rainbow-rare" : "");
+    cell.innerHTML = `<img src="${m.src}" alt="${count ? m.name : "？？？"}">
+      <p class="dexName">${count ? m.name : "？？？"}</p>
+      <p class="dexCount">${count ? `たおした ×${count}` : "まだ みつけていない"}</p>`;
+    grid.appendChild(cell);
+  });
+}
+
+function renderQuestion() {
+  $("questionText").textContent = currentQuestion.text;
+  $("questionSvg").innerHTML = currentQuestion.svg || "";
+  const bubble = $("speechBubble");
+  bubble.classList.remove("correctBubble", "wrongBubble", "pop");
+  void bubble.offsetWidth;
+  bubble.classList.add("pop");
+
+  // 4択かテンキーかを問題の種類で切り替える
+  const isChoice = currentQuestion.type === "choice";
+  $("choices").classList.toggle("hidden", !isChoice);
+  $("keypad").classList.toggle("hidden", isChoice);
+  $("answerDisplay").classList.toggle("hidden", isChoice);
+  if (isChoice) {
+    const box = $("choices");
+    box.innerHTML = "";
+    currentQuestion.choices.forEach((choice) => {
+      const btn = document.createElement("button");
+      btn.className = "choiceBtn";
+      btn.textContent = choice;
+      btn.addEventListener("click", () => submitAnswer(choice));
+      box.appendChild(btn);
+    });
+  }
+  answerText = "";
+  renderAnswer();
+}
+
+function renderAnswer() {
+  $("answerDisplay").textContent = answerText || "？";
+}
+
+function renderStatus() {
+  $("score").textContent = `のこり ${Logic.state.totalMonsters - Logic.state.defeatedCount}たい　プレイヤーレベル ${Logic.state.playerLevel}`;
+  $("combo").textContent = Logic.state.combo >= 2 ? `🔥 ${Logic.state.combo}コンボ` : "";
+  $("combo").classList.toggle("comboHot", Logic.state.combo >= 5);
+  $("stars").textContent = `⭐ ${Logic.state.stars}`;
+  const maxHp = 30 + (Logic.state.level - 1) * 10;
+  $("hpBar").style.width = (Logic.state.monsterHp / maxHp) * 100 + "%";
+  $("hpText").textContent = `HP ${Logic.state.monsterHp} / ${maxHp}`;
+}
+
+function renderTimer() {
+  $("timer").textContent = `⏱ ${timeLeft}秒`;
+  $("timer").classList.toggle("timerDanger", timeLeft <= 10); // 残り10秒で赤く
+}
+
+let askedKeys = new Set(); // この冒険で出題済みの問題（同じ問題の繰り返し防止）
+
+function startGame() {
+  askedKeys = new Set();
+  const popup = $("damagePopup"); // 前回のダメージ表示が残らないように消す
+  popup.textContent = "";
+  popup.classList.remove("show");
+  Logic.state.level = 1;
+  Logic.state.monsterHp = 30;
+  Logic.state.defeatedCount = 0;
+  Logic.state.defeatedSummary = {};
+  Logic.state.combo = 0;
+  Logic.state.stars = 0;
+  newMonsters = [];
+  feedbackLock = false;
+  $("result").textContent = "";
+  $("answerReveal").classList.add("hidden");
+  timeLeft = Logic.getLevelBenefits(Logic.state.playerLevel).timeLimit;
+  updateMonsterImage();
+  nextQuestion();
+  renderStatus();
+  renderTimer();
+  clearInterval(timerId);
   timerId = setInterval(() => {
+    if (feedbackLock) return; // 答えを見せている間は時間を止める（覚える時間を奪わない）
     timeLeft--;
     renderTimer();
-
-    if (timeLeft <= 0) {
-      clearInterval(timerId);
-      endGame();
-    }
+    if (timeLeft <= 0) endGame();
   }, 1000);
 }
 
-// 次の問題を生成
 function nextQuestion() {
-  currentQuestion = Logic.generateQuestion();
+  // 同じ冒険の中で同じ問題を繰り返さない（候補が尽きたら諦めてそのまま出す）
+  for (let i = 0; i < 20; i++) {
+    currentQuestion = Logic.generateQuestion();
+    const key = (currentQuestion.text || "") + (currentQuestion.svg || "");
+    if (!askedKeys.has(key)) { askedKeys.add(key); break; }
+  }
+  renderQuestion();
 }
 
-// 回答処理
-function submitAnswer() {
-  if (!currentQuestion) return;
-
-  const value = answerInput.value;
-  if (value === "") return;
-
+function submitAnswer(value) {
+  if (!currentQuestion || value === "" || feedbackLock) return;
   const isCorrect = Logic.checkAnswer(currentQuestion, value);
+  const bubble = $("speechBubble");
 
   if (isCorrect) {
-    let damage = 10; // デフォルト（ふつう）debug中は１００にする
-
-    if (Logic.state.difficulty === "easy") damage = 15;
-    if (Logic.state.difficulty === "hard") damage = 5;
-    
-    damage += Logic.state.playerLevel;
-
+    if (Logic.state.category === "review") Logic.resolveWrong(currentQuestion); // 復習で正解したら記録から外す
+    Logic.state.combo++;
+    Logic.state.stars++;
+    // ダメージ = 10 + プレイヤーレベル + コンボ（最大+10）。レベルを上げる意味がここに出る
+    const damage = 10 + Logic.state.playerLevel + Math.min(Logic.state.combo - 1, 10);
     Logic.damageMonster(damage);
-    resultEl.textContent = "⭕ 正解！";
-    resultEl.className = "correct";
-    const bubble = document.getElementById("speechBubble");
+    $("result").textContent = `⭕ 正解！`;
+    $("result").className = "correct";
     bubble.classList.remove("wrongBubble");
     bubble.classList.add("correctBubble");
-    
-    renderStatus();
+    showDamage(damage);
+    hitMonster();
+    if (navigator.vibrate) navigator.vibrate(30); // iPhoneは未対応でも害はない
 
-    // 敵撃破判定
     if (Logic.state.monsterHp <= 0) {
       defeatMonster();
       if (Logic.state.defeatedCount >= Logic.state.totalMonsters) {
-        endGame(true); // ★全モンスター討伐
+        renderStatus();
+        endGame(true);
         return;
       }
-      // ここでHPを初期化
       Logic.state.monsterHp = 30 + (Logic.state.level - 1) * 10;
-
-      // HPバーを更新
-      renderHpBar();
-
-      // 次のモンスター画像を読み込む
       updateMonsterImage();
-
-      resultEl.textContent = "🎉 敵を倒した！新しい敵がでてきた！";
-      renderStatus();
+      $("result").textContent = "🎉 敵を倒した！新しい敵がでてきた！";
     }
-
+    renderStatus();
+    feedbackLock = true; // 連打で次の問題まで答えてしまわないよう一瞬だけ止める
+    setTimeout(() => { feedbackLock = false; nextQuestion(); }, 350);
   } else {
-    resultEl.textContent = `❌ 不正解…（${currentQuestion.a} ${currentQuestion.op} ${currentQuestion.b} = ${currentQuestion.answer}）`;
-    resultEl.className = "wrong";
-    const bubble = document.getElementById("speechBubble");
+    Logic.state.combo = 0;
+    Logic.recordWrong(currentQuestion); // にがて復習用に記録
+    $("result").textContent = "❌ ざんねん…";
+    $("result").className = "wrong";
     bubble.classList.remove("correctBubble");
     bubble.classList.add("wrongBubble");
+    // 正しい答えを大きく見せてから次へ（その間タイマーは止まる）
+    const reveal = $("answerReveal");
+    reveal.textContent = `答えは ${currentQuestion.answerText}`;
+    reveal.classList.remove("hidden");
+    renderStatus();
+    feedbackLock = true;
+    setTimeout(() => {
+      reveal.classList.add("hidden");
+      feedbackLock = false;
+      nextQuestion();
+    }, 1500);
   }
-
-  nextQuestion();
-  renderQuestion();
-  answerInput.value = "";
 }
 
+// ダメージ数字をモンスターの上にポップアップ（一瞬だけの演出）
+function showDamage(damage) {
+  const popup = $("damagePopup");
+  popup.textContent = `-${damage}`;
+  popup.classList.remove("show");
+  void popup.offsetWidth; // アニメーション再適用
+  popup.classList.add("show");
+}
+// 被弾アニメーション（揺れて一瞬光る。常時動く表現は付けない）
+function hitMonster() {
+  const img = $("monsterImg");
+  img.classList.remove("hit");
+  void img.offsetWidth;
+  img.classList.add("hit");
+}
+
+// モンスター画像とレア出現率（旧版のまま。画像だけ WebP に差し替え）
 function updateMonsterImage() {
-  const level = Logic.state.level;
-  const img = document.getElementById("monsterImg");
-
-  // 通常・色違い・レアカラーの対応表
   const monsterSets = {
-    1: ["/monsters/monster_lv1.png", "/monsters/monster_lv4.png", "/monsters/monster_lv7.png", "/monsters/monster_lv10.png"], // スライム
-    2: ["/monsters/monster_lv2.png", "/monsters/monster_lv5.png", "/monsters/monster_lv8.png", "/monsters/monster_lv11.png"], // モンスター
-    3: ["/monsters/monster_lv3.png", "/monsters/monster_lv6.png", "/monsters/monster_lv9.png", "/monsters/monster_lv12.png"], // ドラゴン
+    1: ["/monsters/monster_lv1.webp", "/monsters/monster_lv4.webp", "/monsters/monster_lv7.webp", "/monsters/monster_lv10.webp"],
+    2: ["/monsters/monster_lv2.webp", "/monsters/monster_lv5.webp", "/monsters/monster_lv8.webp", "/monsters/monster_lv11.webp"],
+    3: ["/monsters/monster_lv3.webp", "/monsters/monster_lv6.webp", "/monsters/monster_lv9.webp", "/monsters/monster_lv12.webp"],
   };
-
-  // 出現確率設定
   const rand = Math.random();
-  let variantIndex = 0; // 0:通常, 1:色違い, 2:黒, 3:虹
+  let variantIndex = 0;
+  // しきい値はレベルメリット表から取る（ホーム表示の出現率と一致させる）
+  const [tColor, tBlack, tRainbow] = Logic.getLevelBenefits(Logic.state.playerLevel).thresholds;
+  if (rand < tColor) variantIndex = 1;
+  else if (rand < tBlack) variantIndex = 2;
+  else if (rand < tRainbow) variantIndex = 3;
 
-  const levelBonus = Logic.state.playerLevel * 0.005; // レベル1で0.2%上昇
-
-  if (rand < 0.15 + levelBonus) variantIndex = 1; // 色違い
-  else if (rand < 0.18 + levelBonus) variantIndex = 2; // 黒レア
-  else if (rand < 0.19 + levelBonus) variantIndex = 3; // 虹レア
-
-  // レベルサイクル（1〜3）
-  const baseLevel = ((level - 1) % 3) + 1;
+  const baseLevel = ((Logic.state.level - 1) % 3) + 1;
   const selectedImage = monsterSets[baseLevel][variantIndex];
-
-  img.src = selectedImage;
-  
+  $("monsterImg").src = selectedImage;
   Logic.state.currentMonsterImage = selectedImage;
-
-  // レア出現時の演出
-  if (variantIndex >= 2) {
-    showRareEffect(variantIndex);
-  }
+  const monster = Logic.monsterBySrc(selectedImage);
+  $("monsterName").textContent = monster ? monster.name : "";
+  if (variantIndex >= 2) showRareEffect(variantIndex);
 }
 
-// レア演出関数
 function showRareEffect(type) {
-  const effect = document.getElementById("rareEffect");
+  const effect = $("rareEffect");
   effect.style.display = "block";
-  effect.textContent =
-    type === 2 ? "✨レアカラー出現！(黒)" : "🌈超レア！虹色モンスター登場！";
+  effect.textContent = type === 2 ? "✨レアカラー出現！(黒)" : "🌈超レア！虹色モンスター登場！";
   setTimeout(() => (effect.style.display = "none"), 3000);
 }
 
-// 画像ごとにカウント
 function defeatMonster() {
   const img = Logic.state.currentMonsterImage;
-
-  if (!Logic.state.defeatedSummary[img]) {
-    Logic.state.defeatedSummary[img] = 1;
-  } else {
-    Logic.state.defeatedSummary[img]++;
+  Logic.state.defeatedSummary[img] = (Logic.state.defeatedSummary[img] || 0) + 1;
+  if (Logic.recordDefeat(img)) { // 図鑑に初めて載ったら結果画面で知らせる
+    const monster = Logic.monsterBySrc(img);
+    if (monster) newMonsters.push(monster.name);
   }
-
   Logic.state.defeatedCount++;
   Logic.state.level++;
-
 }
 
 function showResultScreen() {
-  const list = document.getElementById("resultMonsterList");
+  const list = $("resultMonsterList");
   list.innerHTML = "";
-
   Object.entries(Logic.state.defeatedSummary).forEach(([src, count]) => {
     const wrapper = document.createElement("div");
     wrapper.className = "result-item";
-
-    if (src.includes("lv7") || src.includes("lv8") || src.includes("lv9")) {
-      wrapper.classList.add("black-rare");
-    }
-    if (src.includes("lv10") || src.includes("lv11") || src.includes("lv12")) {
-      wrapper.classList.add("rainbow-rare");
-    }
-
+    if (/lv[789]\./.test(src)) wrapper.classList.add("black-rare");
+    if (/lv1[012]\./.test(src)) wrapper.classList.add("rainbow-rare");
     const img = document.createElement("img");
     img.src = src;
     img.className = "resultMonsterIcon";
-
     const label = document.createElement("div");
     label.className = "result-count";
     label.textContent = `×${count}`;
-
     wrapper.appendChild(img);
     wrapper.appendChild(label);
     list.appendChild(wrapper);
   });
 }
 
+function endGame(isClear = false) {
+  clearInterval(timerId);
+  timerId = null;
+  gameScreen.classList.add("hidden");
+  resultScreen.classList.remove("hidden");
+  const expResult = Logic.addExp(isClear);
+  // クリアしたら次のレベルを開く
+  const unlocked = isClear ? Logic.unlockNext(Logic.state.category, Logic.state.stageLevel) : null;
+  $("resultTitle").textContent = isClear ? "🏆 ゲームクリア！" : "⌛ 時間切れ！";
+  $("resultDetail").innerHTML =
+    `${Logic.state.defeatedCount}/${Logic.state.totalMonsters} 討伐完了<br>` +
+    `⭐ スター：${Logic.state.stars}<br>` +
+    `けいけんち：${expResult.gained}（討伐） + ${expResult.bonus}（ボーナス）<br>合計：${expResult.total}` +
+    (unlocked ? `<br><br>🔓 レベル${unlocked}が開いたよ！` : "") +
+    (newMonsters.length ? `<br><br>📖 図鑑に新しく載った！<br>${newMonsters.join("・")}` : "") +
+    (Logic.state.leveledUp
+      ? `<br><br>🎉 レベルアップ！ ${expResult.levelBefore} → ${expResult.levelAfter}<br>` +
+        Logic.levelUpMessages(expResult.levelBefore, expResult.levelAfter).join("<br>")
+      : "") +
+    `<br><br>現在レベル：${Logic.state.playerLevel}「${Logic.getTitle(Logic.state.playerLevel)}」` +
+    `<br>現在経験値：${Logic.state.playerExp} / ${Logic.state.nextExp}`;
+  showResultScreen();
+}
 
-
-// 難易度選択
-document.querySelectorAll(".difficulty").forEach(btn => {
-  btn.addEventListener("click", () => {
-    Logic.state.difficulty = btn.dataset.mode;
-    document.querySelectorAll(".difficulty").forEach(b => b.style.backgroundColor = "#fff");
-    btn.style.backgroundColor = "#ffb6a1"; // 選択中を強調
-  });
-});
-
-//モード選択
-document.querySelectorAll(".modeBtn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    Logic.state.mode = btn.dataset.mode;
-
-    document.querySelectorAll(".modeBtn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-  });
-});
-
-let dan = 1; // デフォルトは1段
-
-document.querySelectorAll(".danBtn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    dan = btn.dataset.dan; // "1"〜"9" or "all"
-
-    // 見た目のハイライト
-    document.querySelectorAll(".danBtn").forEach(b => b.style.backgroundColor = "#fff");
-    btn.style.backgroundColor = "#ffb6a1";
-  });
-});
-
-// スタートボタン
-startBtn.addEventListener("click", () => {
-  Logic.state.dan = dan;
-  
+// ---- ボタン類 ----
+$("startBtn").addEventListener("click", () => {
   startScreen.classList.add("hidden");
   gameScreen.classList.remove("hidden");
   startGame();
 });
-
-// リトライボタン
-retryBtn.addEventListener("click", () => {
+$("retryBtn").addEventListener("click", () => {
   resultScreen.classList.add("hidden");
   gameScreen.classList.remove("hidden");
   startGame();
 });
-
-// 戻るボタン
-backToTitleBtn.addEventListener("click", () => {
+$("backToTitleBtn").addEventListener("click", () => {
   resultScreen.classList.add("hidden");
-  gameScreen.classList.add("hidden");
-
   startScreen.classList.remove("hidden");
-  
-  // 最新レベルを表示する
-  const levelDisplay = document.getElementById("playerLevelDisplay");
-  levelDisplay.textContent = `現在のレベル：${Logic.state.playerLevel}`;
+  renderPlayerCard();
+  buildSelects(); // 解放レベルと復習の残り数を更新
 });
 
-// テンキー入力
-document.querySelectorAll(".key").forEach(btn => {
+$("dexBtn").addEventListener("click", () => {
+  buildDex();
+  startScreen.classList.add("hidden");
+  $("dexScreen").classList.remove("hidden");
+});
+$("dexBackBtn").addEventListener("click", () => {
+  $("dexScreen").classList.add("hidden");
+  startScreen.classList.remove("hidden");
+  renderPlayerCard();
+});
+
+// テンキー入力（表示専用 div に文字列としてためる）
+document.querySelectorAll(".key").forEach((btn) => {
   btn.addEventListener("click", () => {
     const val = btn.textContent;
-
-    if (val === "←") {
-      answerInput.value = answerInput.value.slice(0, -1);
-      return;
-    }
-
-    if (val === "OK") {
-      submitAnswer();
-      return;
-    }
-
-    // 数字入力
-    answerInput.value += val;
+    if (val === "←") answerText = answerText.slice(0, -1);
+    else if (val === "OK") { submitAnswer(answerText); return; }
+    else if (val === ".") { if (!answerText.includes(".")) answerText += "."; }
+    else if (answerText.replace(".", "").length < 6) answerText += val;
+    renderAnswer();
   });
 });
 
-// ゲーム終了
-function endGame(isClear = false) {
-  clearInterval(timerId);
-  timerId = null;
-
-  gameScreen.classList.add("hidden");
-  resultScreen.classList.remove("hidden");
-
-  const expResult = Logic.addExp(isClear);
-
-  if (isClear) {
-    resultTitle.textContent = "🏆 ゲームクリア！";
-    resultDetail.innerHTML =
-      `全モンスター討伐完了！<br>
-       けいけんち：${expResult.gained}（討伐） + ${expResult.bonus}（ボーナス）<br>
-       合計：${expResult.total}`;
-  } else {
-    resultTitle.textContent = "⌛ 時間切れ！";
-    resultDetail.innerHTML =
-      `${Logic.state.defeatedCount}/${Logic.state.totalMonsters} 討伐完了<br>
-       けいけんち：${expResult.gained}<br>
-       合計：${expResult.total}`;
-  }
-
-  if (Logic.state.leveledUp) {
-    resultDetail.innerHTML += `<br><br>🎉 レベルアップしました！`;
-  }
-
-  resultDetail.innerHTML += `
-      <br><br>現在レベル：${Logic.state.playerLevel}
-      <br>現在経験値：${Logic.state.playerExp} / ${Logic.state.nextExp}
-  `;
-
-  showResultScreen();
-}
-
-//初期設定
+// 初期設定: 旧バージョンの保存データを引き継ぐ
 window.addEventListener("DOMContentLoaded", () => {
-  const saved = JSON.parse(localStorage.getItem("kukuPlayer"));
-  if (saved) {
-    Logic.state.playerLevel = saved.level;
-    Logic.state.playerExp = saved.exp;
-    Logic.state.nextExp = saved.nextExp;
-  }
-
-  // スタート画面にレベルを表示
-  const levelDisplay = document.getElementById("playerLevelDisplay");
-  levelDisplay.textContent = `現在のレベル：${Logic.state.playerLevel}`;
-  
-  // 既存の初期選択
-  const normalBtn = document.querySelector('[data-mode="easy"]');
-  normalBtn.style.backgroundColor = "#ffb6a1";
-  
-  const mulBtn = document.querySelector('.modeBtn[data-mode="mul"]');
-  mulBtn.classList.add("active");
+  try {
+    const saved = JSON.parse(localStorage.getItem("kukuPlayer"));
+    if (saved) {
+      Logic.state.playerLevel = saved.level;
+      Logic.state.playerExp = saved.exp;
+      Logic.state.nextExp = saved.nextExp;
+    }
+  } catch { /* 壊れていたら初期値のまま */ }
+  renderPlayerCard();
+  buildSelects();
 });

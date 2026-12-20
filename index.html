@@ -3,107 +3,93 @@
 <head>
   <meta charset="UTF-8">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- viewport-fit=cover で iPhone のノッチ部分まで背景を広げ、safe-area で中身を避ける -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <link rel="stylesheet" href="/src/style.css">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
   <title>九九モン</title>
 </head>
 <body>
 <div id="startScreen">
-<div class="startInner">
-  <h1 id="gameTitle">九九モン</h1>
-  <p id="playerLevelDisplay" class="playerLevelDisplay"></p>
-  <div id="difficultySelect">
-    <button class="difficulty" data-mode="easy">やさしい</button>
-    <button class="difficulty" data-mode="normal">ふつう</button>
-    <button class="difficulty" data-mode="hard">むずかしい</button>
-  </div>
-
-  <div id="modeSelect">
-    <button class="modeBtn" data-mode="mul">かけ算</button>
-    <button class="modeBtn" data-mode="add">たし算</button>
-    <button class="modeBtn" data-mode="sub">ひき算</button>
-  </div>
-  
-  <h3 class="danTitle">段を選んでね</h3>
-  <div id="danSelect">
-    <div class="dan-grid">
-      <button class="danBtn" data-dan="1">1</button>
-      <button class="danBtn" data-dan="2">2</button>
-      <button class="danBtn" data-dan="3">3</button>
-
-      <button class="danBtn" data-dan="4">4</button>
-      <button class="danBtn" data-dan="5">5</button>
-      <button class="danBtn" data-dan="6">6</button>
-
-      <button class="danBtn" data-dan="7">7</button>
-      <button class="danBtn" data-dan="8">8</button>
-      <button class="danBtn" data-dan="9">9</button>
+  <div class="startInner">
+    <h1 id="gameTitle">九九モン</h1>
+    <div id="playerCard">
+      <p id="playerLevelDisplay" class="playerLevelDisplay"></p>
+      <div id="expBarContainer"><div id="expBar"></div></div>
+      <p id="benefitDisplay"></p>
+      <p id="nextBenefitDisplay"></p>
     </div>
+    <button id="dexBtn">📖 モンスター図鑑</button>
 
-    <div class="dan-all">
-      <button class="danBtn" data-dan="all">全部</button>
-    </div>
+    <h3 class="selectTitle">カテゴリを えらんでね</h3>
+    <div id="categorySelect" class="category-grid"></div>
+
+    <h3 class="selectTitle" id="levelTitle">レベルを えらんでね</h3>
+    <div id="levelSelect" class="level-grid"></div>
+    <p id="reviewNote" class="reviewNote hidden">間違えた問題が たまると ここで復習できるよ</p>
+
+    <button id="startBtn">ぼうけんスタート！</button>
   </div>
-  
-  <button id="startBtn">スタート</button>
-</div>
 </div>
 
-
-<div id="gameScreen">
+<div id="gameScreen" class="hidden">
   <div id="rareEffect"></div>
   <div id="gameUI">
-    <div id="timer" style="margin-top: 10px;"></div>
-    <div id="hpBarContainer">
-      <div id="hpBar"></div>
+    <div id="battleSide">
+      <div id="hud">
+        <span id="timer"></span>
+        <span id="combo"></span>
+        <span id="stars"></span>
+      </div>
+      <div id="hpBarContainer"><div id="hpBar"></div><span id="hpText"></span></div>
+      <div id="score"></div>
+      <div id="monsterWithBubble">
+        <div id="monsterWrap">
+          <img id="monsterImg" src="/monsters/monster_lv1.webp" alt="モンスター" />
+          <div id="damagePopup"></div>
+          <p id="monsterName"></p>
+        </div>
+        <div id="speechBubble">
+          <div id="questionText"></div>
+          <div id="questionSvg"></div>
+        </div>
+      </div>
+      <div id="result"></div>
+      <div id="answerReveal" class="hidden"></div>
     </div>
-    <div id="score" style="margin-top: 10px;"></div>
-    <div id="monsterWithBubble">
-      <img id="monsterImg" src="/monsters/monster_lv1.png" />
 
-      <div id="speechBubble">
-        <div id="questionText"></div>
-      </div>
-    </div>
-    <div id="result" style="margin-top: 20px;"></div>
-
-    <input id="answerInput" type="number" placeholder="答えを入力" />
-    <div id="keypad">
-      <div class="row">
-        <button class="key">1</button>
-        <button class="key">2</button>
-        <button class="key">3</button>
-      </div>
-      <div class="row">
-        <button class="key">4</button>
-        <button class="key">5</button>
-        <button class="key">6</button>
-      </div>
-      <div class="row">
-        <button class="key">7</button>
-        <button class="key">8</button>
-        <button class="key">9</button>
-      </div>
-      <div class="row">
-        <button class="key del">←</button>
-        <button class="key">0</button>
-        <button class="key enter">OK</button>
+    <div id="inputSide">
+      <!-- 答えは表示専用。input にすると iOS でキーボードとズームが出るため div にしている -->
+      <div id="answerDisplay" aria-label="答え"></div>
+      <div id="choices" class="hidden"></div>
+      <div id="keypad">
+        <div class="row"><button class="key">1</button><button class="key">2</button><button class="key">3</button></div>
+        <div class="row"><button class="key">4</button><button class="key">5</button><button class="key">6</button></div>
+        <div class="row"><button class="key">7</button><button class="key">8</button><button class="key">9</button></div>
+        <div class="row"><button class="key del">←</button><button class="key">0</button><button class="key dot">.</button></div>
+        <div class="row"><button class="key enter">OK</button></div>
       </div>
     </div>
   </div>
 </div>
-<div id="resultScreen">
+
+<div id="resultScreen" class="hidden">
   <div id="resultBoard">
     <h2 id="resultTitle">結果</h2>
     <p id="resultDetail"></p>
   </div>
-
   <div id="resultMonsterList" class="result-monster-list"></div>
-
   <button id="retryBtn">もう一度プレイ</button>
   <button id="backToTitleBtn">タイトルへ戻る</button>
 </div>
-  <script type="module" src="/src/main.js"></script>
+<div id="dexScreen" class="hidden">
+  <div class="dexInner">
+    <h2 id="dexTitle">📖 モンスター図鑑</h2>
+    <p id="dexProgress"></p>
+    <div id="dexGrid"></div>
+    <button id="dexBackBtn">もどる</button>
+  </div>
+</div>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>
